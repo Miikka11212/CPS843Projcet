@@ -6,6 +6,8 @@ A complete CPS 843 project comparing HOG + a linear SVM, a clean-trained CNN, an
 
 Trained models and a 43-class gallery are included. The demo loads the saved models for prediction and runs without training or the full dataset.
 
+Repeated gallery comparisons reuse up to 128 in-memory results, including across concurrent requests. The cache keys include the sample pixels and distortion settings. Uploaded images are processed per request. Restart after replacing trained models.
+
 Choose an example or upload a **cropped German traffic sign**, select blur, darkness, or noise, and compare predictions. This does classification, not sign detection in full street scenes. SVM scores are decision margins; CNN scores are uncalibrated softmax probabilities.
 
 Double-click **`launch.command`** in Finder to open the demo at **http://127.0.0.1:8430**. The launcher uses [uv](https://docs.astral.sh/uv/getting-started/installation/) to set up Python 3.12 and the dependencies in `.venv` on the first run. SignLab uses the CPU for inference on macOS.

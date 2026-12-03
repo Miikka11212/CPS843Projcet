@@ -15,7 +15,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from PIL import Image, UnidentifiedImageError
 import torch
 
-from traffic import CORRUPTIONS, corrupt, hog_features, load_cnn, predict_cnn, prepare_image
+from traffic import SIZE, CORRUPTIONS, corrupt, hog_features, load_cnn, predict_cnn, prepare_image
 
 HERE = Path(__file__).resolve().parent
 
@@ -40,6 +40,28 @@ def create_app(artifacts=None):
                 joblib.load(artifacts / 'models' / 'hog_svm.joblib'),
                 {name: load_cnn(artifacts / 'models' / f'{name}.pt', device)
                  for name in ['cnn_clean', 'cnn_augmented']}, device)
+
+    def build_prediction(original, kind, severity, truth):
+        changed = corrupt(original, kind, severity)
+        names, svm, networks, device = models()
+        margin = svm.decision_function(hog_features(changed[None]))[0]
+        output = []
+        top = np.argsort(margin)[-3:][::-1]
+        output.append({'model': 'hog_svm', 'score_type': 'SVM margin (not probability)',
+                       'top': [{'class_id': int(i), 'label': names[i], 'score': float(margin[i])} for i in top]})
+        for name, model in networks.items():
+            probabilities = predict_cnn(model, changed[None], device)[0]
+            top = np.argsort(probabilities)[-3:][::-1]
+            output.append({'model': name, 'score_type': 'Softmax probability (uncalibrated)',
+                           'top': [{'class_id': int(i), 'label': names[i], 'score': float(probabilities[i])} for i in top]})
+        return dict(predictions=output, original=image_data(original), transformed=image_data(changed),
+                    true_class=truth, true_label=names[truth] if truth is not None else None)
+
+    @lru_cache(maxsize=128)
+    def sample_prediction(image_bytes, kind, severity, truth):
+        # Pixel bytes invalidate a cached sample if its image file changes.
+        original = np.frombuffer(image_bytes, dtype=np.uint8).reshape(SIZE, SIZE, 3)
+        return build_prediction(original, kind, severity, truth)
 
     @app.get('/')
     def index():
@@ -106,24 +128,15 @@ def create_app(artifacts=None):
         except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError,
                 Image.DecompressionBombWarning):
             return jsonify(error='Use a valid image (up to 20 MP), sample 0-42, and severity 0-3.'), 400
-        changed = corrupt(original, kind, severity)
         try:
             with inference_lock:
-                names, svm, networks, device = models()
-                margin = svm.decision_function(hog_features(changed[None]))[0]
-                output = []
-                top = np.argsort(margin)[-3:][::-1]
-                output.append({'model': 'hog_svm', 'score_type': 'SVM margin (not probability)',
-                               'top': [{'class_id': int(i), 'label': names[i], 'score': float(margin[i])} for i in top]})
-                for name, model in networks.items():
-                    probabilities = predict_cnn(model, changed[None], device)[0]
-                    top = np.argsort(probabilities)[-3:][::-1]
-                    output.append({'model': name, 'score_type': 'Softmax probability (uncalibrated)',
-                                   'top': [{'class_id': int(i), 'label': names[i], 'score': float(probabilities[i])} for i in top]})
+                if truth is None:
+                    payload = build_prediction(original, kind, severity, truth)
+                else:
+                    payload = sample_prediction(original.tobytes(), kind, severity, truth)
         except FileNotFoundError:
             return jsonify(error='Models are missing. Run run_experiment.py first.'), 503
-        return jsonify(predictions=output, original=image_data(original), transformed=image_data(changed),
-                       true_class=truth, true_label=names[truth] if truth is not None else None)
+        return jsonify(payload)
 
     return app
 

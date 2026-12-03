@@ -2,9 +2,15 @@
 
 A complete CPS 843 project comparing HOG + a linear SVM, a clean-trained CNN, and the same CNN trained with corruption augmentation. Reported measurements come from experiments on the provided GTSRB dataset.
 
+![SignLab comparing traffic-sign predictions under image degradation](docs/images/signlab-demo.png)
+
+[Measured results](RESULTS.md) · [Full report](report/report.pdf) · [macOS guide](MACOS/README.md)
+
 ## Open the demo
 
 Trained models and a 43-class gallery are included. The demo loads the saved models for prediction and runs without training or the full dataset.
+
+Repeated gallery comparisons reuse a bounded, in-memory cache of up to 128 results. The cache includes the sample pixels, corruption, and severity, and concurrent identical requests share one calculation. Uploaded images are processed per request. Restart the demo after replacing model files.
 
 Choose an example or upload a **cropped German traffic sign**, select blur, darkness, or noise, and compare predictions. This does classification, not sign detection in full street scenes. SVM scores are decision margins; CNN scores are uncalibrated softmax probabilities.
 
@@ -29,10 +35,10 @@ For NVIDIA GPU training, use `setup.ps1 -Cuda`. The default installs CPU PyTorch
 
 ## Reproduce the experiments
 
-The dataset root must contain `Train.csv`, `Test.csv`, `signnames.csv`, `Train/`, and `Test/`. Your copy is at `D:\download\data`. Paths beginning with `/code/` are normalized automatically. The source dataset is not modified.
+The dataset root must contain `Train.csv`, `Test.csv`, `signnames.csv`, `Train/`, and `Test/`. Paths beginning with `/code/` are normalized automatically. The source dataset is not modified.
 
 ```powershell
-.\.venv\Scripts\python.exe -u run_experiment.py --data D:\download\data --epochs 24
+.\.venv\Scripts\python.exe -u run_experiment.py --data D:\path\to\gtsrb --epochs 24
 .\.venv\Scripts\python.exe make_figures.py
 .\.venv\Scripts\python.exe build_report.py --tectonic C:\path\to\tectonic.exe
 .\.venv\Scripts\python.exe verify_project.py
@@ -74,7 +80,7 @@ The first pass reads and resizes 51,839 files and may take several minutes on a 
 
 ## Report details
 
-Author names, affiliation, repository URL, and member-role declarations are intentionally omitted at your request. Before submission, add the correct details and a shareable code link at the end of the abstract. Review and revise the write-up in your own words, as the course instructions require. Nothing has been submitted to D2L or published to GitHub.
+Author names, affiliation, repository URL, and member-role declarations are intentionally omitted at your request. Before submission, add the correct details and a shareable code link at the end of the abstract. Review and revise the write-up in your own words, as the course instructions require. The repository includes the source, saved results, and trained models for local reproduction.
 
 This study uses one seed and fixed compact models. Synthetic distortions do not validate real driving, and training includes the same corruption families used for evaluation. No state-of-the-art, significance, or calibrated-confidence claim is made.
 
